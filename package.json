@@ -1,0 +1,54 @@
+{
+  "name": "dsh-whale-icon",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "DeepSeek Harness desktop icons · 桌面鲸鱼图标",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "*.js",
+    "assets",
+    "locale",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "THIRD_PARTY_NOTICES.txt",
+    "media",
+    "screenshots.json",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "optionalDependencies": {
+    "koffi": "3.1.1"
+  },
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "desktop",
+    "icons",
+    "whale"
+  ],
+  "engines": {
+    "dsh": ">=0.3.0-rc.1 <0.4.0-0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dsh-plugin-natural/dsh-whale-icon.git"
+  },
+  "homepage": "https://github.com/dsh-plugin-natural/dsh-whale-icon#readme",
+  "bugs": {
+    "url": "https://github.com/dsh-plugin-natural/dsh-whale-icon/issues"
+  },
+  "license": "MIT"
+}
