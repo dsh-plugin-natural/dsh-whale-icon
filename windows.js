@@ -89,6 +89,7 @@ export function windows(dir) {
 const read=f=>fs.readFileSync(f)
 const same=(a,b)=>a.toLowerCase()===b.toLowerCase()
 const old=['DSH-WindowIcon.exe','DSH-WindowIcon-v2.exe','DSH-WindowIcon-Black-v2.exe','DSH-WindowIcon-BlueClear.exe','DSH-WindowIcon-BlackClear.exe']
+const custom=styles.filter(id=>id!=='original')
 export function controller(dir,win,pid){
   const target=join(dir,'DeepSeek Harness.exe'),res=join(dir,'resources'),png=join(res,'icon.png'),ico=join(res,'tray.ico')
   if(!fs.existsSync(join(res,'app.asar'))||![target,png,ico].every(f=>fs.existsSync(f)&&fs.lstatSync(f).isFile()))throw Error('invalid')
@@ -98,11 +99,26 @@ export function controller(dir,win,pid){
     return styles.find(id=>a.equals(read(asset(id,'png')))&&b.equals(read(asset(id,'ico'))))
   }
   let active=identify()
-  function refresh(){
-    if(!active||active==='original')return 0
-    return win.refresh(pid,asset(active,'ico'))
+  const allowed=s=>!s.args&&[target,...old.map(n=>join(res,n))].some(t=>same(s.target,t))
+  function refreshWindow(){
+    if(!active)return 0
+    return win.refresh(pid,active==='original'?null:asset(active,'ico'))
   }
-  function change(id){
+  // A DSH update replaces the installation directory wholesale: the style ICO
+  // under resources/ vanishes while shortcuts keep pointing at it. That dangling
+  // icon path is the only surviving record of the style the user had chosen.
+  function dangling(){
+    for(const f of win.links()){
+      try{
+        if(!fs.existsSync(f)||!fs.lstatSync(f).isFile())continue
+        const s=win.shortcut(f)
+        if(!allowed(s))continue
+        const id=custom.find(id=>same(s.icon,iconFor(id)))
+        if(id&&!fs.existsSync(s.icon))return id
+      }catch{}
+    }
+  }
+  function apply(id,strict){
     if(!styles.includes(id))throw Error('invalid')
     const icon=iconFor(id),data=read(asset(id,'ico'))
     const files=new Map([[png,read(asset(id,'png'))],[ico,data]])
@@ -110,9 +126,9 @@ export function controller(dir,win,pid){
     const links=win.links(),tasks=[]
     for(const f of links){
       if(fs.existsSync(f)){
-        if(!fs.lstatSync(f).isFile())throw Error('unsafe')
+        if(!fs.lstatSync(f).isFile()){if(strict)throw Error('unsafe');continue}
         const s=win.shortcut(f)
-        if(s.args||![target,...old.map(n=>join(res,n))].some(t=>same(s.target,t)))throw Error('custom')
+        if(!allowed(s)){if(strict)throw Error('custom');continue}
         if(same(s.target,target)&&same(s.icon,icon)&&s.index===0)continue
       }
       tasks.push(remember=>{
@@ -124,7 +140,17 @@ export function controller(dir,win,pid){
     commit(files,tasks)
     active=id
     let n=0
-    try{n=id==='original'?win.refresh(pid,null):refresh()}catch{}
+    try{n=refreshWindow()}catch{}
+    return n
+  }
+  function refresh(){
+    if(active&&active!=='original')return refreshWindow()
+    const id=dangling()
+    if(!id)return 0
+    return apply(id,false)
+  }
+  function change(id){
+    const n=apply(id,true)
     return [n?'refreshed':'missing','win']
   }
   return {change,refresh,identify}
