@@ -10,6 +10,7 @@ export function windows(dir) {
   const init=ole.func('int CoInitializeEx(void *, uint32_t)'), done=ole.func('void CoUninitialize()')
   const create=ole.func('int CoCreateInstance(void *,void *,uint32_t,void *,_Out_ void **)')
   const notify=shell.func('void SHChangeNotify(int, uint32_t, str16, void *)')
+  const assoc=shell.func('void SHChangeNotify(int, uint32_t, void *, void *)')
   const folder=shell.func('int SHGetFolderPathW(void *,int,void *,uint32_t,void *)')
   const check=r=>{if(r<0)throw Error('Windows HRESULT 0x'+(r>>>0).toString(16))}
   const cls=Buffer.from('0114020000000000c000000000000046','hex')
@@ -40,7 +41,7 @@ export function windows(dir) {
         check(method(l,9,['str16'],dir))
         check(method(l,17,['str16','int'],update.icon,0))
         check(method(persist[0],6,['str16','int'],file,1))
-        notify(0x2000,5,file,null)
+        notify(0x2000,0x1005,file,null)
       }
       const path=Buffer.alloc(65536),args=Buffer.alloc(65536),icon=Buffer.alloc(65536),idx=Buffer.alloc(4)
       check(method(l,3,[ptr,'int',ptr,'uint32_t'],path,32768,null,4))
@@ -83,7 +84,7 @@ export function windows(dir) {
     }
     return count
   }
-  return {links,shortcut,refresh}
+  return {links,shortcut,refresh,reload:()=>assoc(0x08000000,0,null,null)}
 }
 
 const read=f=>fs.readFileSync(f)
@@ -124,12 +125,20 @@ export function controller(dir,win,pid){
     const files=new Map([[png,read(asset(id,'png'))],[ico,data]])
     if(id!=='original')files.set(icon,data)
     const links=win.links(),tasks=[]
+    let stale=false
     for(const f of links){
       if(fs.existsSync(f)){
         if(!fs.lstatSync(f).isFile()){if(strict)throw Error('unsafe');continue}
         const s=win.shortcut(f)
         if(!allowed(s)){if(strict)throw Error('custom');continue}
-        if(same(s.target,target)&&same(s.icon,icon)&&s.index===0)continue
+        if(same(s.target,target)&&same(s.icon,icon)&&s.index===0){
+          // The shortcut already names the style icon. Re-save it when that icon
+          // was (re)written after the shortcut, so Explorer drops any cached
+          // missing-icon state and picks the restored icon up.
+          const mtime=fs.statSync(icon,{throwIfNoEntry:false})?.mtimeMs
+          if(id==='original'||(mtime&&fs.lstatSync(f).mtimeMs>=mtime))continue
+          stale=true
+        }
       }
       tasks.push(remember=>{
         remember(f);win.shortcut(f,{target,icon})
@@ -139,12 +148,13 @@ export function controller(dir,win,pid){
     }
     commit(files,tasks)
     active=id
+    if(stale)try{win.reload?.()}catch{}
     let n=0
     try{n=refreshWindow()}catch{}
     return n
   }
   function refresh(){
-    if(active&&active!=='original')return refreshWindow()
+    if(active&&active!=='original')return apply(active,false)
     const id=dangling()
     if(!id)return 0
     return apply(id,false)

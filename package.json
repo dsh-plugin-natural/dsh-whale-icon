@@ -1,6 +1,6 @@
 {
   "name": "dsh-whale-icon",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "module",
   "description": "DeepSeek Harness desktop icons · 桌面鲸鱼图标",
   "main": "./index.js",
